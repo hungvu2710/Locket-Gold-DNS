@@ -1,4 +1,4 @@
-// rc_unlock.js - Tu dong hoc entitlement tu product_entitlement_mapping + bom VIP/Gold cho Shadowrocket
+// rc_unlock.js - Tu dong hoc entitlement RevenueCat + mo khoa full Locket Gold & co api.locketcamera.com
 const url = $request.url || "";
 const headers = $request.headers || {};
 const ua = (headers["User-Agent"] || headers["user-agent"] || "unknown").split("/")[0].toLowerCase();
@@ -6,7 +6,8 @@ const storeKey = "rc_ent_map_" + ua;
 
 // Fallback cho cac app da biet chinh xac entitlement + product_id
 const KNOWN_APPS = {
-  locket: { ent: "Gold", pid: "locket_1600_1y" }
+  locket: { ent: "Gold", pid: "locket_1600_1y" },
+  photomath: { ent: "plus", pid: "photomath_plus_yearly" }
 };
 
 function makeSubEntry() {
@@ -33,6 +34,30 @@ function makeEntEntry(productId) {
   };
 }
 
+function patchLocketApiFlags(node) {
+  let changed = false;
+  if (!node || typeof node !== "object") return false;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      if (patchLocketApiFlags(item)) changed = true;
+    }
+    return changed;
+  }
+  const boolFlags = ["gold_badge_enabled", "gold_entitled", "goldEntitled", "is_gold"];
+  for (const k of boolFlags) {
+    if (Object.prototype.hasOwnProperty.call(node, k) && node[k] !== true) {
+      node[k] = true;
+      changed = true;
+    }
+  }
+  for (const v of Object.values(node)) {
+    if (v && typeof v === "object") {
+      if (patchLocketApiFlags(v)) changed = true;
+    }
+  }
+  return changed;
+}
+
 if (typeof $response === "undefined" || !$response.body) {
   $done({});
 } else {
@@ -44,8 +69,12 @@ if (typeof $response === "undefined" || !$response.body) {
   }
 
   if (obj) {
-    // 1. Hoc mapping dong tu /v1/product_entitlement_mapping
-    if (url.includes("/product_entitlement_mapping") && obj.product_entitlements) {
+    if (url.includes("api.locketcamera.com")) {
+      // Ho tro bat co Gold Badge / Gold Entitlement neu endpoint tra ve cac truong nay
+      const modified = patchLocketApiFlags(obj);
+      $done(modified ? { body: JSON.stringify(obj) } : {});
+    } else if (url.includes("/product_entitlement_mapping") && obj.product_entitlements) {
+      // 1. Hoc mapping dong tu /v1/product_entitlement_mapping
       const learned = {};
       for (const [pid, info] of Object.entries(obj.product_entitlements)) {
         const ents = (info && info.entitlements) || [];
@@ -82,6 +111,9 @@ if (typeof $response === "undefined" || !$response.body) {
       if (entMap && Object.keys(entMap).length > 0) {
         obj.subscriber.subscriptions = obj.subscriber.subscriptions || {};
         obj.subscriber.entitlements = obj.subscriber.entitlements || {};
+        obj.subscriber.non_subscriptions = obj.subscriber.non_subscriptions || {};
+        obj.subscriber.other_purchases = obj.subscriber.other_purchases || {};
+        obj.subscriber.management_url = obj.subscriber.management_url || null;
         for (const [entName, pid] of Object.entries(entMap)) {
           obj.subscriber.subscriptions[pid] = makeSubEntry();
           obj.subscriber.entitlements[entName] = makeEntEntry(pid);
