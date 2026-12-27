@@ -6,8 +6,14 @@ const storeKey = "rc_ent_map_" + ua;
 
 // Fallback cho cac app da biet chinh xac entitlement + product_id
 const KNOWN_APPS = {
-  locket: { ent: "Gold", pid: "locket_1600_1y" },
-  photomath: { ent: "plus", pid: "photomath_plus_yearly" }
+  locket: {
+    ents: { Gold: "locket_1600_1y", gold: "locket_1600_1y" },
+    extraPids: ["locket_3600_1y", "locket_399_1m"]
+  },
+  photomath: {
+    ents: { plus: "photomath_plus_yearly" },
+    extraPids: []
+  }
 };
 
 function makeSubEntry() {
@@ -43,12 +49,16 @@ function patchLocketApiFlags(node) {
     }
     return changed;
   }
-  const boolFlags = ["gold_badge_enabled", "gold_entitled", "goldEntitled", "is_gold"];
+  const boolFlags = ["gold_badge_enabled", "gold_entitled", "goldEntitled", "is_gold", "has_gold"];
   for (const k of boolFlags) {
     if (Object.prototype.hasOwnProperty.call(node, k) && node[k] !== true) {
       node[k] = true;
       changed = true;
     }
+  }
+  if (Object.prototype.hasOwnProperty.call(node, "badge") && node.badge === null) {
+    node.badge = "gold";
+    changed = true;
   }
   for (const v of Object.values(node)) {
     if (v && typeof v === "object") {
@@ -70,7 +80,7 @@ if (typeof $response === "undefined" || !$response.body) {
 
   if (obj) {
     if (url.includes("api.locketcamera.com")) {
-      // Ho tro bat co Gold Badge / Gold Entitlement neu endpoint tra ve cac truong nay
+      // Bat co Gold Badge / Gold Entitlement trong fetchUserV2, getAccount...
       const modified = patchLocketApiFlags(obj);
       $done(modified ? { body: JSON.stringify(obj) } : {});
     } else if (url.includes("/product_entitlement_mapping") && obj.product_entitlements) {
@@ -91,6 +101,7 @@ if (typeof $response === "undefined" || !$response.body) {
     } else if (obj.subscriber) {
       // 2. Bom subscription + entitlement vao /v1/subscribers hoac /v1/receipts
       let entMap = null;
+      let extraPids = [];
       if (typeof $persistentStore !== "undefined") {
         const raw = $persistentStore.read(storeKey);
         if (raw) {
@@ -100,11 +111,11 @@ if (typeof $response === "undefined" || !$response.body) {
         }
       }
 
-      if (!entMap || Object.keys(entMap).length === 0) {
-        const matched = Object.keys(KNOWN_APPS).find(k => ua.includes(k));
-        if (matched) {
-          const item = KNOWN_APPS[matched];
-          entMap = { [item.ent]: item.pid };
+      const matched = Object.keys(KNOWN_APPS).find(k => ua.includes(k));
+      if (matched) {
+        extraPids = KNOWN_APPS[matched].extraPids || [];
+        if (!entMap || Object.keys(entMap).length === 0) {
+          entMap = KNOWN_APPS[matched].ents;
         }
       }
 
@@ -117,6 +128,11 @@ if (typeof $response === "undefined" || !$response.body) {
         for (const [entName, pid] of Object.entries(entMap)) {
           obj.subscriber.subscriptions[pid] = makeSubEntry();
           obj.subscriber.entitlements[entName] = makeEntEntry(pid);
+        }
+        for (const pid of extraPids) {
+          if (!obj.subscriber.subscriptions[pid]) {
+            obj.subscriber.subscriptions[pid] = makeSubEntry();
+          }
         }
         $done({ body: JSON.stringify(obj) });
       } else {
