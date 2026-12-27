@@ -1,0 +1,97 @@
+// rc_unlock.js - Tu dong hoc entitlement tu product_entitlement_mapping + bom VIP/Gold cho Shadowrocket
+const url = $request.url || "";
+const headers = $request.headers || {};
+const ua = (headers["User-Agent"] || headers["user-agent"] || "unknown").split("/")[0].toLowerCase();
+const storeKey = "rc_ent_map_" + ua;
+
+// Fallback cho cac app da biet chinh xac entitlement + product_id
+const KNOWN_APPS = {
+  locket: { ent: "Gold", pid: "locket_1600_1y" }
+};
+
+function makeSubEntry() {
+  return {
+    is_sandbox: false,
+    ownership_type: "PURCHASED",
+    billing_issues_detected_at: null,
+    period_type: "normal",
+    expires_date: "2099-12-31T23:59:59Z",
+    grace_period_expires_date: null,
+    unsubscribe_detected_at: null,
+    original_purchase_date: "2024-01-01T00:00:00Z",
+    purchase_date: "2024-01-01T00:00:00Z",
+    store: "app_store"
+  };
+}
+
+function makeEntEntry(productId) {
+  return {
+    grace_period_expires_date: null,
+    purchase_date: "2024-01-01T00:00:00Z",
+    product_identifier: productId,
+    expires_date: "2099-12-31T23:59:59Z"
+  };
+}
+
+if (typeof $response === "undefined" || !$response.body) {
+  $done({});
+} else {
+  let obj;
+  try {
+    obj = JSON.parse($response.body);
+  } catch (e) {
+    $done({});
+  }
+
+  if (obj) {
+    // 1. Hoc mapping dong tu /v1/product_entitlement_mapping
+    if (url.includes("/product_entitlement_mapping") && obj.product_entitlements) {
+      const learned = {};
+      for (const [pid, info] of Object.entries(obj.product_entitlements)) {
+        const ents = (info && info.entitlements) || [];
+        for (const ent of ents) {
+          if (!learned[ent]) {
+            learned[ent] = pid;
+          }
+        }
+      }
+      if (Object.keys(learned).length > 0 && typeof $persistentStore !== "undefined") {
+        $persistentStore.write(JSON.stringify(learned), storeKey);
+      }
+      $done({});
+    } else if (obj.subscriber) {
+      // 2. Bom subscription + entitlement vao /v1/subscribers hoac /v1/receipts
+      let entMap = null;
+      if (typeof $persistentStore !== "undefined") {
+        const raw = $persistentStore.read(storeKey);
+        if (raw) {
+          try {
+            entMap = JSON.parse(raw);
+          } catch (e) {}
+        }
+      }
+
+      if (!entMap || Object.keys(entMap).length === 0) {
+        const matched = Object.keys(KNOWN_APPS).find(k => ua.includes(k));
+        if (matched) {
+          const item = KNOWN_APPS[matched];
+          entMap = { [item.ent]: item.pid };
+        }
+      }
+
+      if (entMap && Object.keys(entMap).length > 0) {
+        obj.subscriber.subscriptions = obj.subscriber.subscriptions || {};
+        obj.subscriber.entitlements = obj.subscriber.entitlements || {};
+        for (const [entName, pid] of Object.entries(entMap)) {
+          obj.subscriber.subscriptions[pid] = makeSubEntry();
+          obj.subscriber.entitlements[entName] = makeEntEntry(pid);
+        }
+        $done({ body: JSON.stringify(obj) });
+      } else {
+        $done({});
+      }
+    } else {
+      $done({});
+    }
+  }
+}
