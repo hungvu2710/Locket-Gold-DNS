@@ -4,7 +4,12 @@ const headers = Object.assign({}, $request.headers);
 
 for (const k of Object.keys(headers)) {
   const low = k.toLowerCase();
-  if (low === "x-revenuecat-etag" || low === "if-none-match" || low === "if-modified-since") {
+  if (
+    low === "x-revenuecat-etag" ||
+    low === "x-rc-last-refresh-time" ||
+    low === "if-none-match" ||
+    low === "if-modified-since"
+  ) {
     delete headers[k];
   }
 }

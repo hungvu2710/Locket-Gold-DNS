@@ -6,8 +6,8 @@ const storeKey = "rc_ent_map_" + ua;
 
 const KNOWN_APPS = {
   locket: {
-    ents: { Gold: "locket_1600_1y", gold: "locket_1600_1y" },
-    extraPids: ["locket_3600_1y", "locket_399_1m"]
+    ents: { Gold: "locket_2400_1y", gold: "locket_2400_1y" },
+    extraPids: ["locket_1600_1y", "locket_3600_1y", "locket_4800_1y", "locket_299_1m", "locket_399_1m", "locket_499_1m"]
   },
   photomath: {
     ents: { plus: "photomath_plus_yearly" },
