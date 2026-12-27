@@ -1,10 +1,9 @@
-// rc_unlock.js - Tu dong hoc entitlement RevenueCat + mo khoa full Locket Gold & co api.locketcamera.com
+// rc_unlock.js - Tu dong hoc entitlement RevenueCat + mo khoa Locket Gold & Firebase Remote Config
 const url = $request.url || "";
 const headers = $request.headers || {};
 const ua = (headers["User-Agent"] || headers["user-agent"] || "unknown").split("/")[0].toLowerCase();
 const storeKey = "rc_ent_map_" + ua;
 
-// Fallback cho cac app da biet chinh xac entitlement + product_id
 const KNOWN_APPS = {
   locket: {
     ents: { Gold: "locket_1600_1y", gold: "locket_1600_1y" },
@@ -68,6 +67,56 @@ function patchLocketApiFlags(node) {
   return changed;
 }
 
+function patchRemoteConfigEntries(entries) {
+  if (!entries || typeof entries !== "object") return false;
+  let changed = false;
+
+  for (const k of Object.keys(entries)) {
+    const low = k.toLowerCase();
+    const val = String(entries[k]);
+
+    // Bat cac co tinh nang Gold, chat luong cao, Music Caption, Rollcall, PhotoBooth
+    if (
+      low.includes("gold_subscription_override") ||
+      low.includes("gold_badge_enabled") ||
+      low.includes("gold_entitlement") ||
+      low.includes("high_quality_captures") ||
+      low.includes("music_caption_send_enabled") ||
+      low.includes("rollcall_enabled") ||
+      low.includes("catch_up_enabled") ||
+      low.includes("photobooth") ||
+      low.includes("photo_booth")
+    ) {
+      if (val !== "true") {
+        entries[k] = "true";
+        changed = true;
+      }
+    }
+
+    // Tat quang cao trong History
+    if (low.includes("history_ads_enabled") || low.includes("ads_enabled")) {
+      if (val !== "false") {
+        entries[k] = "false";
+        changed = true;
+      }
+    }
+
+    // Mo rong thoi luong quay video len 60s (giu dung don vi giay hoac ms)
+    if (low.includes("video_duration") && /^\d+$/.test(val)) {
+      const num = parseInt(val, 10);
+      if (num > 0 && num < 60) {
+        entries[k] = "60";
+        changed = true;
+      } else if (num >= 1000 && num < 60000) {
+        entries[k] = "60000";
+        changed = true;
+      }
+    }
+  }
+
+  return changed;
+}
+
 if (typeof $response === "undefined" || !$response.body) {
   $done({});
 } else {
@@ -79,12 +128,17 @@ if (typeof $response === "undefined" || !$response.body) {
   }
 
   if (obj) {
-    if (url.includes("api.locketcamera.com")) {
-      // Bat co Gold Badge / Gold Entitlement trong fetchUserV2, getAccount...
+    if (url.includes("firebaseremoteconfig.googleapis.com")) {
+      if (obj.entries && patchRemoteConfigEntries(obj.entries)) {
+        obj.state = "UPDATE";
+        $done({ body: JSON.stringify(obj) });
+      } else {
+        $done({});
+      }
+    } else if (url.includes("api.locketcamera.com")) {
       const modified = patchLocketApiFlags(obj);
       $done(modified ? { body: JSON.stringify(obj) } : {});
     } else if (url.includes("/product_entitlement_mapping") && obj.product_entitlements) {
-      // 1. Hoc mapping dong tu /v1/product_entitlement_mapping
       const learned = {};
       for (const [pid, info] of Object.entries(obj.product_entitlements)) {
         const ents = (info && info.entitlements) || [];
@@ -99,7 +153,6 @@ if (typeof $response === "undefined" || !$response.body) {
       }
       $done({});
     } else if (obj.subscriber) {
-      // 2. Bom subscription + entitlement vao /v1/subscribers hoac /v1/receipts
       let entMap = null;
       let extraPids = [];
       if (typeof $persistentStore !== "undefined") {

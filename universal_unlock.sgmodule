@@ -1,10 +1,10 @@
 #!name=Locket Gold & Universal RevenueCat Unlock
-#!desc=Mo khoa full tinh nang Locket Gold (Gold badge, quay 30s, anh/video chat luong cao, upload thu vien, Music Caption, xem ai da xem, PhotoBooth, chan quang cao) va tu dong hoc entitlement cho cac app dung RevenueCat tren iOS.
+#!desc=Mo khoa Locket Gold + Firebase Remote Config (quay video dai, anh/video chat luong cao, Music Caption, Rollcall, tat quang cao, Gold override) va tu dong hoc entitlement cho cac app dung RevenueCat tren iOS.
 #!system=ios
 
 [Script]
-# 1. Xoa ETag / If-None-Match de server khong tra 304 Not Modified
-rc-strip-etag = type=http-request,pattern=^https?:\/\/api\.revenuecat\.com\/v1\/(receipts|subscribers|product_entitlement_mapping),requires-body=0,max-size=0,script-path=https://raw.githubusercontent.com/hungvu2710/Locket-Gold-DNS/main/rc_header.js
+# 1. Xoa ETag / If-None-Match de RevenueCat va Firebase Remote Config khong tra 304
+rc-strip-etag = type=http-request,pattern=^https?:\/\/(api\.revenuecat\.com\/v1\/(receipts|subscribers|product_entitlement_mapping)|firebaseremoteconfig\.googleapis\.com\/v1\/projects\/.*:fetch),requires-body=0,max-size=0,script-path=https://raw.githubusercontent.com/hungvu2710/Locket-Gold-DNS/main/rc_header.js
 
 # 2. Tu dong luu bang anh xa product_id -> entitlements khi app tai config RevenueCat
 rc-learn-mapping = type=http-response,pattern=^https?:\/\/api\.revenuecat\.com\/v1\/product_entitlement_mapping$,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/hungvu2710/Locket-Gold-DNS/main/rc_unlock.js
@@ -12,8 +12,11 @@ rc-learn-mapping = type=http-response,pattern=^https?:\/\/api\.revenuecat\.com\/
 # 3. Bom entitlement & subscription vao response /subscribers va /receipts
 rc-inject-sub = type=http-response,pattern=^https?:\/\/api\.revenuecat\.com\/v1\/(receipts$|subscribers\/[^\/]+$),requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/hungvu2710/Locket-Gold-DNS/main/rc_unlock.js
 
-# 4. Bat co Gold Badge & Gold Entitlement trong response tu api.locketcamera.com (bao gom fetchUserV2)
+# 4. Bat co Gold Badge & Gold Entitlement trong response tu api.locketcamera.com
 locket-api-gold = type=http-response,pattern=^https?:\/\/api\.locketcamera\.com\/(fetchUser.*|getAccount|.*gold.*),requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/hungvu2710/Locket-Gold-DNS/main/rc_unlock.js
 
+# 5. Mo khoa tinh nang & tat quang cao trong Firebase Remote Config cua Locket
+locket-remote-config = type=http-response,pattern=^https?:\/\/firebaseremoteconfig\.googleapis\.com\/v1\/projects\/.*locket.*:fetch,requires-body=1,max-size=0,script-path=https://raw.githubusercontent.com/hungvu2710/Locket-Gold-DNS/main/rc_unlock.js
+
 [MITM]
-hostname = %APPEND% api.revenuecat.com, api.locketcamera.com
+hostname = %APPEND% api.revenuecat.com, api.locketcamera.com, firebaseremoteconfig.googleapis.com, firebaseremoteconfigrealtime.googleapis.com
