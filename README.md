@@ -48,5 +48,6 @@ Shadowrocket Module (`universal_unlock.sgmodule`) mở khóa đầy đủ tính 
 ## Cấu trúc dự án
 
 - `universal_unlock.sgmodule`: Cấu hình `[MITM]` (`api.revenuecat.com`, `api.locketcamera.com`) và 4 rule `[Script]`.
+- `Locket_US_Gold.conf`: Full Config Shadowrocket định tuyến riêng các domain Locket/RevenueCat/RemoteConfig qua Proxy US (các mạng còn lại đi `DIRECT`) kèm sẵn `[Script]` + `[MITM]` mở khóa Gold.
 - `rc_header.js`: Xóa `X-RevenueCat-ETag`, `If-None-Match`, `If-Modified-Since` để ép server trả full JSON body (`200 OK`).
 - `rc_unlock.js`: Tự động học mapping từ `/v1/product_entitlement_mapping`, chèn `subscriptions` + `entitlements` cho RevenueCat và bật `badge: "gold"` / `gold_badge_enabled` trên `api.locketcamera.com`.
